@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The one test that would have caught the duplicate resource key by actually hitting it: it loads
+    App.xaml the way MergePool.exe does, builds the window and shows it. Windows-only, because WPF
+    is, so the portable guards in MergePool.Packaging.Tests cover the same ground on Linux.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <IsWindowsOnlyProject>true</IsWindowsOnlyProject>
+    <RootNamespace>MergePool.Ui.Tests</RootNamespace>
+    <Platforms>AnyCPU;x64</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MergePool.Ui\MergePool.Ui.csproj" />
+  </ItemGroup>
+
+</Project>

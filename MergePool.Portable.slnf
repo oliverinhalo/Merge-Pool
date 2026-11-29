@@ -11,7 +11,8 @@
       "src\\MergePool.Update\\MergePool.Update.csproj",
       "tests\\MergePool.Update.Tests\\MergePool.Update.Tests.csproj",
       "src\\MergePool.Web\\MergePool.Web.csproj",
-      "tests\\MergePool.Web.Tests\\MergePool.Web.Tests.csproj"
+      "tests\\MergePool.Web.Tests\\MergePool.Web.Tests.csproj",
+      "tests\\MergePool.Packaging.Tests\\MergePool.Packaging.Tests.csproj"
     ]
   }
 }
