@@ -7,7 +7,7 @@
         TextOptions.TextFormattingMode="Ideal"
         UseLayoutRounding="True"
         FontFamily="Segoe UI Variable Text, Segoe UI"
-        Icon="pack://application:,,,/Assets/MergePool.ico">
+        Icon="pack://application:,,,/MergePool;component/Assets/MergePool.ico">
 
   <Window.Resources>
     <!--
@@ -145,7 +145,7 @@
       </Grid.ColumnDefinitions>
 
       <StackPanel Grid.Column="0" Orientation="Horizontal">
-        <Image Source="pack://application:,,,/Assets/MergePool.ico" Width="30" Height="30"
+        <Image Source="pack://application:,,,/MergePool;component/Assets/MergePool.ico" Width="30" Height="30"
                Margin="0,0,12,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="MergePool" Style="{StaticResource Display}" />

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Xunit;
@@ -91,6 +92,41 @@ public sealed class XamlResourceKeyTests
 
         Assert.True(missing.Count == 0, string.Join(Environment.NewLine, missing));
     }
+
+    /// <summary>
+    /// A <c>pack://application:,,,/</c> URI with no assembly in it resolves against whichever
+    /// assembly happens to be the entry point. That is MergePool.exe when the window runs for real,
+    /// so it works — and anything else when the same XAML is loaded from somewhere that is not
+    /// MergePool.exe, such as a test host, where it throws "Cannot locate resource" while the
+    /// window is being built. Naming the assembly costs nothing and resolves the same either way.
+    /// </summary>
+    [Fact]
+    public void EveryPackUriNamesItsAssembly()
+    {
+        var unqualified = new List<string>();
+
+        foreach (var file in XamlFiles())
+        {
+            var lines = File.ReadAllLines(file);
+
+            for (var line = 0; line < lines.Length; line++)
+            {
+                foreach (var match in PackUri.Matches(lines[line]).Where(match =>
+                             !match.Groups["path"].Value.Contains(";component/", StringComparison.OrdinalIgnoreCase)))
+                {
+                    unqualified.Add(
+                        $"{Relative(file)}:{line + 1} — {match.Value} does not name the assembly "
+                        + "it comes from; use pack://application:,,,/MergePool;component/… instead.");
+                }
+            }
+        }
+
+        Assert.True(unqualified.Count == 0, string.Join(Environment.NewLine, unqualified));
+    }
+
+    private static readonly Regex PackUri = new(
+        @"pack://application:,,,/(?<path>[^""'>\s]*)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static string UiProject => RepositoryRoot.File("src", "MergePool.Ui");
 
