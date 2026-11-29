@@ -69,7 +69,12 @@ public sealed class WebServerFixture : IDisposable
     }
 
     /// <summary>Asks the OS for a port nothing is using, so parallel test runs cannot collide.</summary>
-    private static int FreePort()
+    /// <summary>
+    /// A port the operating system says is free right now. Tests that need a second port must ask
+    /// for one rather than adding to the first: the port next to an ephemeral one is not free just
+    /// because that one was, and on a busy machine it very often is not.
+    /// </summary>
+    public static int FreePort()
     {
         using var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();

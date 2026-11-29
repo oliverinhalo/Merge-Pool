@@ -324,7 +324,7 @@ public sealed class WebControlServerTests : IDisposable
         _fixture.Server.Apply();
         Assert.Equal(WebServerState.Failed, _fixture.Server.Status.State);
 
-        _fixture.Options.Port = _fixture.Options.Port + 9000;
+        _fixture.Options.Port = WebServerFixture.FreePort();
         _fixture.Server.Apply();
 
         var status = _fixture.Server.Status;
@@ -338,17 +338,39 @@ public sealed class WebControlServerTests : IDisposable
     {
         var first = _fixture.Options.Port;
 
-        _fixture.Options.Port = first + 1;
+        // Asked for, not guessed. This used to bind first + 1, which nothing had checked was free —
+        // and next to an ephemeral port it frequently is not, so the server failed to bind and the
+        // test reported Failed where it expected Listening. That looked like a flake on a busy CI
+        // runner and was really the test choosing a port in use.
+        var second = FreePortOtherThan(first);
+
+        _fixture.Options.Port = second;
         _fixture.Server.Apply();
 
         Assert.Equal(WebServerState.Listening, _fixture.Server.Status.State);
-        Assert.Equal(first + 1, _fixture.Server.Status.Port);
+        Assert.Equal(second, _fixture.Server.Status.Port);
 
-        using var moved = new HttpClient { BaseAddress = new Uri($"http://localhost:{first + 1}/") };
+        using var moved = new HttpClient { BaseAddress = new Uri($"http://localhost:{second}/") };
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/status");
         request.Headers.Add("Authorization", "Bearer " + _fixture.Options.AccessToken);
 
         Assert.Equal(HttpStatusCode.OK, (await moved.SendAsync(request)).StatusCode);
+    }
+
+    /// <summary>A free port that is not the one already in use by the fixture.</summary>
+    private static int FreePortOtherThan(int taken)
+    {
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var port = WebServerFixture.FreePort();
+
+            if (port != taken)
+            {
+                return port;
+            }
+        }
+
+        throw new InvalidOperationException($"No free port other than {taken} was offered.");
     }
 
     public void Dispose() => _fixture.Dispose();
