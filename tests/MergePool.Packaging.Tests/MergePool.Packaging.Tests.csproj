@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Guards the two things that ship outside the compiler's reach: the installer's Pascal [Code]
+    section and the WPF resource dictionaries. Both are parsed at runtime on a user's machine, so
+    neither a successful build nor a successful Inno Setup compile says they work. These tests are
+    deliberately portable — they read the files out of the repository — so the fast Linux CI job
+    fails on a mistake in either, not only the Windows jobs.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MergePool.Packaging.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+</Project>

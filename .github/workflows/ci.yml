@@ -37,7 +37,7 @@ jobs:
       # The WinFsp host references winfsp-msil.dll from the WinFsp install directory; WinFsp does
       # not publish it on NuGet.
       - name: Install WinFsp
-        run: choco install winfsp --yes --no-progress
+        uses: ./.github/actions/install-winfsp
       - run: dotnet restore MergePool.sln
       - run: dotnet build MergePool.sln --no-restore -c Release
       - run: dotnet test MergePool.sln --no-build -c Release --verbosity normal
@@ -51,17 +51,96 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - name: Install WinFsp
-        run: choco install winfsp --yes --no-progress
+        uses: ./.github/actions/install-winfsp
       - name: Install Inno Setup
-        run: choco install innosetup --yes --no-progress
+        uses: ./.github/actions/install-innosetup
       # Publishes the service, UI and updater and compiles MergePool.iss, so a mistake in the
       # installer script or its Pascal [Code] section fails here instead of on someone's machine.
       - name: Build the installer
         shell: pwsh
         run: .\installer\build.ps1 -Configuration Release
+      # Compiling the script is not the same as running it. The [Code] section is Pascal Script
+      # interpreted at install time, so an ordering mistake in it — a constant expanded before
+      # Setup has decided what it is — compiles cleanly and then kills every install. That is
+      # exactly what shipped in 0.12.0 and 0.13.0, so the installer is now run here, unattended,
+      # the way an automated install runs it.
+      - name: Install silently, and check it actually installed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem installer/Output/*.exe | Select-Object -First 1
+
+          function Invoke-Setup([string] $what, [string[]] $arguments) {
+            Write-Host "== $what : $($setup.Name) $($arguments -join ' ')"
+            $run = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -Wait -PassThru
+            if ($run.ExitCode -ne 0) {
+              # Setup's own log names the failing line when it is a [Code] error.
+              Get-ChildItem $env:TEMP -Filter 'Setup Log*.txt' |
+                Sort-Object LastWriteTime -Descending |
+                Select-Object -First 1 |
+                ForEach-Object { Write-Host "---- $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
+              throw "$what exited with $($run.ExitCode)."
+            }
+          }
+
+          $root = Join-Path $env:ProgramFiles 'MergePool'
+
+          # First install: no uninstall entry and no files, which is the path that failed.
+          Invoke-Setup 'Fresh install' @('/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES')
+
+          foreach ($relative in 'current\MergePool.exe', 'current\MergePool.Service.exe', 'current\MergePool.Updater.exe', 'current\CHANGELOG.md') {
+            $path = Join-Path $root $relative
+            if (-not (Test-Path $path)) { throw "$path is missing after a silent install." }
+            Write-Host "ok  $path"
+          }
+
+          $service = Get-Service MergePool -ErrorAction SilentlyContinue
+          if (-not $service) { throw 'The MergePool service was not registered.' }
+          Write-Host "ok  service MergePool is $($service.Status)"
+
+          $versions = Get-ChildItem (Join-Path $root 'versions') -Directory
+          Write-Host "ok  versions on disk: $($versions.Name -join ', ')"
+
+          # Second install over the first: this is the branch that reads the uninstall entry, so
+          # both halves of the version check are covered.
+          Invoke-Setup 'Reinstall over the first' @('/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES')
+
+          # And an interactive-flags run, since /DIR= and /SILENT took different paths through the
+          # bug and all of them have to work.
+          Invoke-Setup 'Silent install into a chosen directory' @('/SILENT', '/NORESTART', '/SUPPRESSMSGBOXES', "/DIR=$root")
+
+          if (-not (Test-Path (Join-Path $root 'current\MergePool.exe'))) {
+            throw 'The install stopped resolving after reinstalling.'
+          }
+
+          # Uninstalling has to work unattended too, and it is what leaves the runner clean.
+          $uninstaller = Get-ChildItem $root -Filter 'unins*.exe' | Select-Object -First 1
+          if (-not $uninstaller) { throw 'No uninstaller was written.' }
+
+          $removal = Start-Process -FilePath $uninstaller.FullName `
+            -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -Wait -PassThru
+          if ($removal.ExitCode -ne 0) { throw "Uninstall exited with $($removal.ExitCode)." }
+
+          # sc delete is asynchronous, so give the removal a moment before calling it a failure.
+          $gone = $false
+          foreach ($attempt in 1..15) {
+            if (-not (Get-Service MergePool -ErrorAction SilentlyContinue)) { $gone = $true; break }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $gone) { throw 'The MergePool service is still registered after uninstalling.' }
+          Write-Host 'ok  uninstalled cleanly'
+
       - name: Upload the installer
         uses: actions/upload-artifact@v4
         with:
           name: MergePool-setup
           path: installer/Output/*.exe
           if-no-files-found: error
+
+      - name: Upload Setup's own logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-logs
+          path: ${{ runner.temp }}/Setup Log*.txt
+          if-no-files-found: ignore

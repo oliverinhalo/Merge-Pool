@@ -1,0 +1,43 @@
+name: Install Inno Setup
+description: >
+  Installs Inno Setup and proves ISCC.exe is there. Same reason as the WinFsp action: a Chocolatey
+  install that could not reach the feed still exits 0, so without a check the job carries on and
+  fails later with an error about something else.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Inno Setup
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+
+        function Find-Iscc {
+          foreach ($root in ${env:ProgramFiles(x86)}, $env:ProgramFiles) {
+            $candidate = Join-Path $root 'Inno Setup 6\ISCC.exe'
+            if (Test-Path $candidate) { return $candidate }
+          }
+          return $null
+        }
+
+        foreach ($attempt in 1..3) {
+          if ($iscc = Find-Iscc) {
+            Write-Host "ok  $iscc"
+            exit 0
+          }
+
+          Write-Host "Installing Inno Setup (attempt $attempt)"
+          choco install innosetup --yes --no-progress
+
+          if (-not (Find-Iscc)) {
+            Write-Host "::warning::Inno Setup is still not installed after attempt $attempt."
+            Start-Sleep -Seconds (5 * $attempt)
+          }
+        }
+
+        if ($iscc = Find-Iscc) {
+          Write-Host "ok  $iscc"
+          exit 0
+        }
+
+        throw 'Inno Setup could not be installed; ISCC.exe is not on this machine.'

@@ -12,6 +12,60 @@ change:
 - **Config schema** — `config.json` `schemaVersion`, migrated forward only, backed up first,
   unknown fields preserved.
 
+## [0.13.1] - 2026-11-29
+
+Data format: unchanged. Config schema: unchanged. IPC protocol: 8, unchanged.
+
+Two bugs in 0.13.0 — and in 0.12.0 before it — between them meant a copy of MergePool installed
+from the setup executable could neither be installed nor opened. Both are fixed, and both now have
+something in CI that fails on them rather than shipping them.
+
+### Fixed
+
+- **Setup no longer dies before its first page.** Every run of `MergePool-0.13.0-setup.exe` ended in
+  `InitializeWizard raised an exception (fatal)` … `Internal error: An attempt was made to expand
+  the "app" constant before it was initialized`, whether it was started with `/VERYSILENT`, with
+  `/SILENT` or by double-clicking it, and `/DIR=` made no difference. `InitializeWizard` asks which
+  version is already installed so the wizard can say "update" instead of "install"; when there was
+  no uninstall entry to read — a first install, or one whose entry had been removed — it fell back
+  to listing the version directories under `{app}`. Setup does not initialize `{app}` until it has
+  settled on an install directory, which happens *after* `InitializeWizard`, and expanding it before
+  then is fatal rather than empty. The fallback now reads `InstallLocation` from the uninstall entry
+  Setup itself writes, which is the same directory and is readable at any point in an install, so
+  nothing touches `{app}` before Setup owns it.
+- **The window opens again.** `MergePool.exe` crashed on every launch with
+  `XamlParseException` … `Item has already been added. Key in dictionary:
+  'System.Windows.Controls.ToolTip'`. `Themes/Theme.xaml` declared two implicit `ToolTip` styles —
+  an early plain one and the templated one that the window's prose tooltips are built on — and a
+  resource dictionary cannot hold the same key twice. It is BAML, so the duplicate was rejected
+  while the dictionary loaded, inside `App.InitializeComponent`, before any of MergePool's own code
+  ran. The leftover style is gone; the templated one was already the one doing the work.
+- **A window started next to a service that is still coming up says so.** At sign-in and at the end
+  of an install the window reaches the pipe before the service is listening, and it reported that as
+  "the service is not running or cannot be reached. Start it from an Administrator PowerShell",
+  which was alarming and wrong. For the first twelve seconds it now says it is connecting, and only
+  then — when it is true — says how to start it. The connect attempt is two seconds rather than
+  five, so the window's own two-second retry is what paces reconnection. Closing the window, or
+  handing over to a newer version of itself, no longer flashes a connection error on the way out.
+
+### Added
+
+- **CI runs the installer instead of only compiling it.** Inno Setup's `[Code]` is Pascal Script
+  interpreted on the user's machine, so a compile says nothing about whether an install works —
+  which is how this shipped twice. The installer job now installs silently on a clean runner,
+  checks the files, the version directories and the registered service, installs again over itself
+  to cover the other half of the version check, installs once more with `/SILENT /DIR=`, and
+  uninstalls. Setup's own log is kept as an artifact when anything fails.
+- **CI starts the window.** A new `MergePool.Ui.Tests` loads `App.xaml` the way `MergePool.exe`
+  does, realises every resource in every merged dictionary, builds `MainWindow` and shows it, with
+  no service running. A duplicate resource key, a missing merged dictionary or an unresolvable
+  `StaticResource` now fails a test instead of a launch.
+- **And on every platform, without WPF or Windows.** `MergePool.Packaging.Tests` reads the shipped
+  files directly: it fails on any resource dictionary that declares a key twice, on any merged
+  dictionary that is not there, and on any `{app}` or `{group}` reachable from `InitializeWizard` or
+  `InitializeSetup`. All three of those guards fail against the 0.13.0 sources, and name the exact
+  line.
+
 ## [0.13.0] - 2026-11-14
 
 Data format: unchanged. Config schema: unchanged. IPC protocol: 8, unchanged.

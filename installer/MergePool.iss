@@ -13,7 +13,7 @@
 #ifndef AppVersion
   ; build.ps1 passes /DAppVersion from Directory.Build.props. This is only the fallback for
   ; compiling the script straight from the Inno Setup IDE.
-  #define AppVersion "0.13.0"
+  #define AppVersion "0.13.1"
 #endif
 #define AppGuid "{6F0B2A1C-4E9D-4E6A-9E4F-3D1F1D4E7C21}"
 #define ServiceName "MergePool"
@@ -115,17 +115,48 @@ var
   // The version already on the machine, read before anything is installed. Empty on a first install.
   PreviousVersion: String;
 
-// The newest version directory of an existing install, or '' when there is none. The filesystem is
-// the fallback for the registry: what is on disk is what MergePool actually runs.
-function NewestInstalledVersionOnDisk: String;
+// Where an existing install keeps its files, taken from the uninstall entry Setup itself wrote.
+//
+// {app} is deliberately not read here. Setup does not initialize that constant until it has settled
+// on an install directory, which happens after InitializeWizard has run — and expanding it before
+// then is a fatal "An attempt was made to expand the {app} constant before it was initialized",
+// which took Setup down before it drew its first page on every run that reached the disk fallback
+// below, i.e. every machine with no uninstall entry to read. /DIR= does not help: it sets the
+// directory Setup will offer, not the constant, and InitializeWizard still runs first.
+//
+// InstallLocation is written by Setup next to DisplayVersion and holds the same directory {app}
+// resolves to later, so it can be read at any point in an install, including this one.
+function InstalledRoot: String;
 var
-  Root: String;
+  Key, Found: String;
+begin
+  Key := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{#AppGuid}_is1';
+
+  if RegQueryStringValue(HKLM64, Key, 'InstallLocation', Found) and (Found <> '') then
+    Result := Found
+  else if RegQueryStringValue(HKLM32, Key, 'InstallLocation', Found) and (Found <> '') then
+    Result := Found
+  else
+    // Nothing recorded. Look where Setup would have put it: an install whose uninstall entry was
+    // removed by hand still has its version directories, and those are what MergePool runs from.
+    Result := ExpandConstant('{autopf}\{#AppName}');
+end;
+
+// The newest version directory under Root, or '' when there is none. The filesystem is the fallback
+// for the registry: what is on disk is what MergePool actually runs.
+function NewestInstalledVersionOnDisk(Root: String): String;
+var
+  Versions: String;
   FindRec: TFindRec;
 begin
   Result := '';
-  Root := ExpandConstant('{app}\versions\');
 
-  if not FindFirst(Root + '*', FindRec) then
+  if Root = '' then
+    Exit;
+
+  Versions := AddBackslash(Root) + 'versions\';
+
+  if not FindFirst(Versions + '*', FindRec) then
     Exit;
 
   try
@@ -164,7 +195,7 @@ begin
     Exit;
   end;
 
-  Result := NewestInstalledVersionOnDisk;
+  Result := NewestInstalledVersionOnDisk(InstalledRoot);
 end;
 
 function IsUpdate: Boolean;
