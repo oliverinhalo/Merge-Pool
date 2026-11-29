@@ -52,10 +52,10 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Install WinFsp
-        run: choco install winfsp --yes --no-progress
+        uses: ./.github/actions/install-winfsp
 
       - name: Install Inno Setup
-        run: choco install innosetup --yes --no-progress
+        uses: ./.github/actions/install-innosetup
 
       - name: Test
         run: dotnet test MergePool.sln -c Release --verbosity normal
